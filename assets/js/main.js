@@ -114,6 +114,182 @@
   }
 
   /* ----------------------------------------------------------
+     Preview access gate — salted SHA-256 check
+     The plaintext code is never stored here; only its digest.
+     ---------------------------------------------------------- */
+  const accessGate = $('#accessGate');
+
+  if (accessGate) {
+    const root = document.documentElement;
+    const siteContent = $('#siteContent');
+    const accessForm = $('#accessForm');
+    const accessInput = $('#accessCode');
+    const accessMsg = $('#accessMsg');
+    const accessReveal = $('#accessReveal');
+    const accessSubmit = accessForm ? $('button[type="submit"]', accessForm) : null;
+
+    const ACCESS = {
+      salt: 'ironstone-preview-v1',
+      // SHA-256 of "ironstone-preview-v1:<CODE>"
+      hash: 'c8ebcbbf8145c3d2d6cfbb4737788fd709e1ae689e494134cab95384634827fd',
+      key: 'ironstone-access-granted'
+    };
+
+    let granted = false;
+    let checking = false;
+
+    const setAccessMessage = (text, state) => {
+      if (!accessMsg) return;
+      accessMsg.textContent = text;
+      accessMsg.className = 'access-gate__msg' + (state ? ' is-' + state : '');
+    };
+
+    const toHex = (buffer) => Array.from(
+      new Uint8Array(buffer),
+      (byte) => byte.toString(16).padStart(2, '0')
+    ).join('');
+
+    const digest = async (text) => {
+      if (!window.crypto || !window.crypto.subtle) throw new Error('unsupported');
+      const data = new TextEncoder().encode(text);
+      return toHex(await window.crypto.subtle.digest('SHA-256', data));
+    };
+
+    // Constant-time-style compare so a mismatch doesn't exit on the first character.
+    const safeEqual = (a, b) => {
+      if (a.length !== b.length) return false;
+      let diff = 0;
+      for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+      return diff === 0;
+    };
+
+    const focusAfterUnlock = () => {
+      const age = $('#ageGate');
+      if (age && !age.hidden) {
+        const yes = $('[data-age="yes"]', age);
+        if (yes) yes.focus({ preventScroll: true });
+        return;
+      }
+      const main = $('#main');
+      if (main) main.focus({ preventScroll: true });
+    };
+
+    const unlock = (animate = true) => {
+      if (granted) return;
+      granted = true;
+
+      try { sessionStorage.setItem(ACCESS.key, '1'); } catch (err) { /* private mode */ }
+
+      root.classList.remove('gate-locked');
+      if (siteContent) {
+        siteContent.removeAttribute('inert');
+        siteContent.removeAttribute('aria-hidden');
+      }
+
+      const finish = () => {
+        accessGate.hidden = true;
+        accessGate.setAttribute('aria-hidden', 'true');
+        root.classList.add('gate-granted');
+        focusAfterUnlock();
+      };
+
+      if (animate && !reduceMotion) {
+        accessGate.classList.add('is-leaving');
+        window.setTimeout(finish, 700);
+      } else {
+        finish();
+      }
+    };
+
+    const wasGranted = root.classList.contains('gate-granted') || (() => {
+      try { return sessionStorage.getItem(ACCESS.key) === '1'; } catch (err) { return false; }
+    })();
+
+    if (wasGranted) {
+      unlock(false);
+    } else {
+      window.setTimeout(() => {
+        if (accessInput) accessInput.focus({ preventScroll: true });
+      }, 600);
+    }
+
+    if (accessForm && accessInput) {
+      accessForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (granted || checking) return;
+
+        const code = accessInput.value.trim();
+        if (!code) {
+          accessInput.setAttribute('aria-invalid', 'true');
+          setAccessMessage('Enter an access code.', 'error');
+          accessInput.focus();
+          return;
+        }
+
+        checking = true;
+        if (accessSubmit) accessSubmit.disabled = true;
+        setAccessMessage('Checking…');
+
+        try {
+          const hashed = await digest(`${ACCESS.salt}:${code.toUpperCase()}`);
+
+          if (safeEqual(hashed, ACCESS.hash)) {
+            accessInput.removeAttribute('aria-invalid');
+            setAccessMessage('Unlocked.', 'success');
+            unlock();
+            return;
+          }
+
+          accessInput.setAttribute('aria-invalid', 'true');
+          setAccessMessage('Incorrect code. Try again.', 'error');
+          accessInput.select();
+        } catch (err) {
+          setAccessMessage('Verification is unavailable. Serve over HTTPS or localhost.', 'error');
+        } finally {
+          checking = false;
+          if (accessSubmit) accessSubmit.disabled = false;
+        }
+      });
+
+      accessInput.addEventListener('input', () => {
+        if (accessInput.getAttribute('aria-invalid') === 'true') {
+          accessInput.removeAttribute('aria-invalid');
+          setAccessMessage('');
+        }
+      });
+    }
+
+    if (accessReveal && accessInput) {
+      accessReveal.addEventListener('click', () => {
+        const showing = accessInput.type === 'text';
+        accessInput.type = showing ? 'password' : 'text';
+        accessReveal.textContent = showing ? 'Show' : 'Hide';
+        accessReveal.setAttribute('aria-pressed', showing ? 'false' : 'true');
+        accessReveal.setAttribute('aria-label', showing ? 'Show access code' : 'Hide access code');
+        accessInput.focus({ preventScroll: true });
+      });
+    }
+
+    // Keep keyboard focus inside the gate and block Escape while it is locked.
+    accessGate.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') event.preventDefault();
+      if (event.key !== 'Tab' || granted) return;
+      const focusables = $$('a[href], button:not([disabled]), input:not([disabled])', accessGate)
+        .filter((el) => el.offsetParent !== null);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+  }
+
+  /* ----------------------------------------------------------
      Header, scroll progress, back-to-top, hero parallax
      ---------------------------------------------------------- */
   const header = $('#siteHeader');

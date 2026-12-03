@@ -24,6 +24,25 @@ Then visit `http://localhost:8080`.
 
 ---
 
+## Private preview gate
+
+The whole page sits behind a private-preview access gate. The plaintext code is **not** stored in the project — the browser hashes the entered code with salted SHA-256 (via the Web Crypto API) and compares it against the digest in `assets/js/main.js`.
+
+- The unlock lasts for the current browser tab only (`sessionStorage`); close the tab to require the code again.
+- To change the code, generate a new digest for `ironstone-preview-v1:<CODE>`:
+
+  ```bash
+  node -e "const c=require('crypto');const salt='ironstone-preview-v1';console.log(c.createHash('sha256').update(salt+':'+process.argv[1].trim().toUpperCase()).digest('hex'))" "NEW-CODE"
+  ```
+
+  Then replace `ACCESS.hash` in `assets/js/main.js` with the result.
+- The current demo code is shared with the client separately, not committed to the repo.
+- If Web Crypto is unavailable (some non-secure contexts), serve the site via `localhost` or HTTPS.
+
+> **Important:** this is a client-side convenience gate, not real access control. Anyone with the link can read the page source, inspect the hash, or bypass the check in developer tools. For genuinely confidential material, use server-side authentication — for example Netlify password protection, Vercel Authentication, Cloudflare Access, or HTTP basic auth.
+
+---
+
 ## Structure
 
 ```
@@ -60,6 +79,7 @@ ironstone_meadery/
 - Motion throughout: scroll reveals, counters, hover tilts, image zooms, marquees, animated menu, lightbox transitions.
 
 **Functional details**
+- **Private preview access gate** — salted SHA-256 check via Web Crypto; content stays hidden and inert until unlocked, then unlocks for the tab session.
 - One-time **21+ age gate** (remembered with `localStorage`).
 - Filterable mead list (All / Traditional / Fruit & spice / Seasonal), with an accessible pressed state.
 - **Live hours** calculated in Erie's time zone (`America/New_York`), including "open now", next opening, and a highlighted "Today" row.
@@ -82,6 +102,7 @@ ironstone_meadery/
 
 - **Ordering** is routed to the existing Vinoshipper shop (`vinoshipper.com/shop/ironstone_meadery`). Update this link if it changes.
 - **Newsletter** is a front-end demo: it validates and stores addresses locally only. Connect it to the real email provider/CRM before launch.
+- **Preview access gate** is also a front-end demo. It hides the page from casual visitors, but it is not server-side security. Use real authentication if the preview needs to stay confidential.
 - **Age gate** is a UX pattern, not legal advice. If formal age verification is required, replace the local check with a server-side solution.
 - **Mead lineup & descriptions** are based on publicly available information and the current bottle lineup. Confirm current availability, tasting notes and names with the meadery — the lineup rotates.
 - **Hours and contact details** are pulled from the current site. Hours can shift around events; the site links to Facebook for updates.

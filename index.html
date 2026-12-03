@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="gate-locked">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,7 +19,16 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,500&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="assets/css/styles.css">
-  <script>document.documentElement.classList.add('js');</script>
+  <script>
+    document.documentElement.classList.add('js');
+    // Restore an unlock for this tab before first paint to avoid a flash of the gate.
+    try {
+      if (sessionStorage.getItem('ironstone-access-granted') === '1') {
+        document.documentElement.classList.remove('gate-locked');
+        document.documentElement.classList.add('gate-granted');
+      }
+    } catch (err) { /* storage unavailable */ }
+  </script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -50,6 +59,33 @@
   </script>
 </head>
 <body>
+
+  <!-- ============ ACCESS GATE ============ -->
+  <div class="access-gate" id="accessGate">
+    <div class="access-gate__panel" role="dialog" aria-modal="true" aria-labelledby="accessTitle" aria-describedby="accessDesc">
+      <div class="access-gate__content">
+        <p class="access-gate__brand">Ironstone Meadery</p>
+        <h2 id="accessTitle">Enter access code</h2>
+        <p id="accessDesc">This preview is private.</p>
+
+        <form class="access-gate__form" id="accessForm" novalidate>
+          <label class="sr-only" for="accessCode">Access code</label>
+          <div class="access-gate__field">
+            <input class="access-gate__input" id="accessCode" name="code" type="password" placeholder="Access code" autocomplete="off" autocapitalize="characters" spellcheck="false" required aria-describedby="accessMsg">
+            <button class="access-gate__reveal" id="accessReveal" type="button" aria-pressed="false" aria-label="Show access code">Show</button>
+          </div>
+          <button class="btn btn--gold access-gate__submit" type="submit">
+            <span>Continue</span>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+          </button>
+          <p class="access-gate__msg" id="accessMsg" role="status" aria-live="polite"></p>
+          <noscript><p class="access-gate__msg is-error">JavaScript is required to unlock this preview.</p></noscript>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="siteContent" inert aria-hidden="true">
 
   <!-- ============ ICON SPRITE ============ -->
   <svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -172,7 +208,7 @@
     <span class="mobile-menu__bg" aria-hidden="true">SKAL</span>
   </div>
 
-  <main id="main">
+  <main id="main" tabindex="-1">
     <!-- ============ HERO ============ -->
     <section class="hero" id="top">
       <div class="hero__glow" id="heroGlow" aria-hidden="true"></div>
@@ -843,6 +879,8 @@
     <svg class="icon" aria-hidden="true"><use href="#i-arrow-up"/></svg>
   </button>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  </div><!-- /#siteContent -->
 
   <script src="assets/js/main.js" defer></script>
 </body>
